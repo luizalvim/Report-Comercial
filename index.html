@@ -156,20 +156,10 @@
   <div class="login-card">
     <div class="login-logo">▸ Sales Dashboard</div>
     <h1>Conectar ao<br/>Pipedrive</h1>
-    <p>Insira sua API Key para carregar o dashboard de metas e resultados do time.</p>
+    <p>Insira sua API Key para carregar o overview anual de metas e resultados do time.</p>
     <div class="field">
       <label>API Key do Pipedrive</label>
       <input type="password" id="api-key-input" placeholder="Cole sua API key aqui..." />
-    </div>
-    <div class="field">
-      <label>Período inicial</label>
-      <select id="period-input">
-        <option value="this_month">Este mês</option>
-        <option value="last_month">Mês passado</option>
-        <option value="this_quarter">Este trimestre</option>
-        <option value="last_quarter">Trimestre passado</option>
-        <option value="this_year">Este ano</option>
-      </select>
     </div>
     <button class="btn-primary" id="connect-btn" onclick="handleLogin()">Carregar Dashboard →</button>
     <div class="login-error" id="login-error"></div>
@@ -194,13 +184,6 @@
       <h2 id="header-title">Dashboard de Vendas</h2>
     </div>
     <div class="header-right">
-      <select id="period-select" onchange="changePeriod(this.value)">
-        <option value="this_month">Este mês</option>
-        <option value="last_month">Mês passado</option>
-        <option value="this_quarter">Este trimestre</option>
-        <option value="last_quarter">Trimestre passado</option>
-        <option value="this_year">Este ano</option>
-      </select>
       <button class="btn-refresh" onclick="refreshData()">↺ Atualizar</button>
     </div>
   </header>
@@ -211,7 +194,7 @@
 
     <div class="charts-grid">
       <div class="chart-card">
-        <div class="chart-title">Meta Geral vs. Realizado (R$)</div>
+        <div class="chart-title">Realizado vs. Meta Geral por Mês (R$)</div>
         <div class="chart-wrap"><canvas id="chart-meta"></canvas></div>
       </div>
       <div class="chart-card">
@@ -219,7 +202,7 @@
         <div class="chart-wrap"><canvas id="chart-pie"></canvas></div>
       </div>
       <div class="chart-card wide">
-        <div class="chart-title">Tendência — Realizado vs. Meta Geral (últimos 6 meses)</div>
+        <div class="chart-title">Acumulado Anual — Realizado vs. Meta Geral</div>
         <div class="chart-wrap tall"><canvas id="chart-trend"></canvas></div>
       </div>
     </div>
@@ -250,13 +233,12 @@
 <script>
 // ── CONFIG ─────────────────────────────────────────────────
 let API_KEY = '';
-let CURRENT_PERIOD = 'this_month';
 let chartMeta, chartPie, chartTrend;
 
 // Chave do campo personalizado NB12 calculado no Pipedrive
 const NB12_KEY = '4268ae59aee72b47c2269844e422609f8144d4cd';
 
-const MONTH_KEYS   = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const MONTH_KEYS = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const AVATAR_COLORS = [
   ['#00e5a020','#00e5a0'], ['#7c6cf020','#7c6cf0'],
   ['#ff6b6b20','#ff6b6b'], ['#ffd16620','#ffd166'],
@@ -264,41 +246,25 @@ const AVATAR_COLORS = [
 ];
 
 // ── DATE HELPERS ───────────────────────────────────────────
-function getPeriodDates(period) {
-  const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
-  const q = Math.floor(m / 3);
-  let start, end;
-  if (period === 'this_month')    { start = new Date(y, m, 1);          end = new Date(y, m+1, 0); }
-  else if (period === 'last_month')    { start = new Date(y, m-1, 1);        end = new Date(y, m, 0); }
-  else if (period === 'this_quarter')  { start = new Date(y, q*3, 1);        end = new Date(y, q*3+3, 0); }
-  else if (period === 'last_quarter')  { start = new Date(y, (q-1)*3, 1);    end = new Date(y, (q-1)*3+3, 0); }
-  else                                 { start = new Date(y, 0, 1);           end = new Date(y, 11, 31); }
-  return { start: fmt(start), end: fmt(end) };
+function getYearDates() {
+  const y = new Date().getFullYear();
+  return { start: `${y}-01-01`, end: `${y}-12-31`, year: y };
 }
 
 function fmt(d) { return d.toISOString().split('T')[0]; }
 
-// Retorna lista de chaves de mês (ex: ['Jan','Fev','Mar']) para o período
-function getMonthKeys(period) {
-  const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
-  const q = Math.floor(m / 3);
-  if (period === 'this_month')   return [MONTH_KEYS[m]];
-  if (period === 'last_month')   return [MONTH_KEYS[m === 0 ? 11 : m-1]];
-  if (period === 'this_quarter') return MONTH_KEYS.slice(q*3, q*3+3);
-  if (period === 'last_quarter') return MONTH_KEYS.slice((q-1)*3, (q-1)*3+3);
-  return [...MONTH_KEYS]; // ano completo
+// Soma meta anual — geral ou por vendedor
+function somaMetaGeral() {
+  return MONTH_KEYS.reduce((s, k) => s + (METAS.geral[k] || 0), 0);
 }
-
-// Soma meta de um conjunto de meses para um vendedor ou geral
-function somaMetaGeral(monthKeys) {
-  return monthKeys.reduce((s, k) => s + (METAS.geral[k] || 0), 0);
-}
-function somaMetaVendedor(nome, monthKeys) {
+function somaMetaVendedor(nome) {
   const v = METAS.vendedores[nome];
-  if (!v) return null; // vendedor sem meta cadastrada
-  return monthKeys.reduce((s, k) => s + (v[k] || 0), 0);
+  if (!v) return null;
+  return MONTH_KEYS.reduce((s, k) => s + (v[k] || 0), 0);
+}
+// Retorna vendedores cadastrados em metas.js
+function vendedoresCadastrados() {
+  return Object.keys(METAS.vendedores);
 }
 
 // ── API ─────────────────────────────────────────────────────
@@ -326,7 +292,6 @@ async function fetchAllDeals(params) {
 // ── LOGIN ────────────────────────────────────────────────────
 async function handleLogin() {
   const key = document.getElementById('api-key-input').value.trim();
-  const period = document.getElementById('period-input').value;
   if (!key) return showLoginError('Por favor insira sua API Key.');
 
   API_KEY = key;
@@ -336,7 +301,7 @@ async function handleLogin() {
   document.getElementById('loading-text').textContent = 'Conectando ao Pipedrive...';
 
   try {
-    await renderDashboard(period);
+    await renderDashboard();
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('loading-overlay').style.display = 'none';
     document.getElementById('dashboard').style.display = 'block';
@@ -359,28 +324,20 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-async function changePeriod(period) {
-  CURRENT_PERIOD = period;
-  document.getElementById('loading-overlay').style.display = 'flex';
-  document.getElementById('loading-text').textContent = 'Atualizando dados...';
-  await renderDashboard(period);
-  document.getElementById('loading-overlay').style.display = 'none';
-}
-
 async function refreshData() {
   document.getElementById('loading-overlay').style.display = 'flex';
   document.getElementById('loading-text').textContent = 'Atualizando dados...';
-  await renderDashboard(CURRENT_PERIOD);
+  await renderDashboard();
   document.getElementById('loading-overlay').style.display = 'none';
 }
 
 // ── RENDER ───────────────────────────────────────────────────
-async function renderDashboard(period) {
-  const { start, end } = getPeriodDates(period);
-  const monthKeys = getMonthKeys(period);
-  const metaGeral = somaMetaGeral(monthKeys);
+async function renderDashboard() {
+  const { start, end, year } = getYearDates();
+  const metaGeral = somaMetaGeral();
+  const vendedores = vendedoresCadastrados();
 
-  // Busca negócios ganhos
+  // Busca negócios ganhos no ano, filtrados por won_time
   const wonDeals = await fetchAllDeals({
     status: 'won', 'won_time_min': start, 'won_time_max': end, sort: 'won_time DESC'
   });
@@ -390,27 +347,29 @@ async function renderDashboard(period) {
   const usersMap = {};
   (usersData.data || []).forEach(u => { usersMap[u.id] = u.name; });
 
-  // Agrupa por vendedor
+  // Agrupa por vendedor — ignora quem não tem meta cadastrada
   const byUser = {};
+  let ignorados = 0;
   wonDeals.forEach(d => {
     const uid = d.user_id?.id || d.creator_user_id?.id;
     const name = usersMap[uid] || d.user_id?.name || 'Desconhecido';
+    if (!vendedores.includes(name)) { ignorados++; return; } // ignora sem meta
     if (!byUser[name]) byUser[name] = { count: 0, value: 0 };
     byUser[name].count++;
     byUser[name].value += parseFloat(d[NB12_KEY]) || 0;
   });
 
   const users = Object.entries(byUser).sort((a, b) => b[1].value - a[1].value);
-  const totalWon = wonDeals.reduce((s, d) => s + (parseFloat(d[NB12_KEY]) || 0), 0);
-  const totalCount = wonDeals.length;
+  const totalWon = users.reduce((s, [, d]) => s + d.value, 0);
+  const totalCount = users.reduce((s, [, d]) => s + d.count, 0);
   const pctGeral = metaGeral > 0 ? (totalWon / metaGeral * 100) : 0;
 
   // ── KPIs ──
   document.getElementById('kpi-grid').innerHTML = [
-    { label: 'Total Realizado',  value: fmtBRL(totalWon),   sub: `Meta do time: ${fmtBRL(metaGeral)}`,  color: 'var(--accent)' },
+    { label: 'Total Realizado',   value: fmtBRL(totalWon),  sub: `Meta anual: ${fmtBRL(metaGeral)}`, color: 'var(--accent)' },
     { label: 'Atingimento Geral', value: pctGeral.toFixed(1)+'%', sub: pctGeral >= 100 ? '<span class="pos">✓ Meta atingida</span>' : `<span class="neg">△ ${(100-pctGeral).toFixed(1)}% restante</span>`, color: pctGeral >= 100 ? 'var(--accent)' : 'var(--accent3)' },
-    { label: 'Negócios Ganhos',  value: totalCount,          sub: `${users.length} vendedores ativos`,   color: 'var(--accent2)' },
-    { label: 'Ticket Médio',     value: totalCount > 0 ? fmtBRL(totalWon/totalCount) : 'R$ 0', sub: 'por negócio fechado', color: 'var(--accent4)' },
+    { label: 'Negócios Ganhos',   value: totalCount, sub: `${users.length} vendedor${users.length !== 1 ? 'es' : ''} ativos`, color: 'var(--accent2)' },
+    { label: 'Ticket Médio NB12', value: totalCount > 0 ? fmtBRL(totalWon / totalCount) : 'R$ 0', sub: 'por negócio fechado', color: 'var(--accent4)' },
   ].map(k => `
     <div class="kpi-card" style="--card-color:${k.color}">
       <div class="kpi-label">${k.label}</div>
@@ -423,7 +382,7 @@ async function renderDashboard(period) {
   document.getElementById('team-table-body').innerHTML = users.map(([name, d], i) => {
     const [bg, fg] = AVATAR_COLORS[i % AVATAR_COLORS.length];
     const initials = name.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase();
-    const metaIndiv = somaMetaVendedor(name, monthKeys);
+    const metaIndiv = somaMetaVendedor(name);
     const hasMeta = metaIndiv !== null;
     const pct = hasMeta && metaIndiv > 0 ? d.value / metaIndiv * 100 : null;
     const bar = pct !== null ? Math.min(pct, 100) : 0;
@@ -445,32 +404,36 @@ async function renderDashboard(period) {
   }).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem;font-family:'Space Mono',monospace;font-size:0.8rem">Nenhum negócio ganho no período.</td></tr>`;
 
   // ── CHARTS ──
-  renderChartMeta(monthKeys, totalWon, metaGeral);
+  renderChartMeta(wonDeals, usersMap, vendedores);
   renderChartPie(users);
-  const trend = await buildTrend();
-  renderChartTrend(trend);
+  renderChartTrend(wonDeals, usersMap, vendedores, year);
 
-  document.getElementById('last-update').textContent = `Última atualização: ${new Date().toLocaleString('pt-BR')}`;
-  document.getElementById('header-title').textContent = `Dashboard de Vendas · ${periodLabel(period)}`;
-  document.getElementById('period-select').value = period;
-  CURRENT_PERIOD = period;
+  document.getElementById('last-update').textContent = `Última atualização: ${new Date().toLocaleString('pt-BR')} · Overview ${year}`;
+  document.getElementById('header-title').textContent = `Dashboard de Vendas · ${year}`;
 }
 
-// ── CHART META (barras por mês do período) ─────────────────
-function renderChartMeta(monthKeys, totalWon, metaGeral) {
+// ── CHART META — barras mensais realizado vs meta ──────────
+function renderChartMeta(wonDeals, usersMap, vendedores) {
   if (chartMeta) chartMeta.destroy();
   const ctx = document.getElementById('chart-meta').getContext('2d');
 
-  // Se período for 1 mês, mostra apenas barra única comparando meta vs realizado
-  // Se for múltiplos meses, mostra por mês
+  // Agrupa NB12 por mês (won_time), filtrando só vendedores com meta
+  const realizadoPorMes = Object.fromEntries(MONTH_KEYS.map(k => [k, 0]));
+  wonDeals.forEach(d => {
+    const uid = d.user_id?.id || d.creator_user_id?.id;
+    const name = usersMap[uid] || d.user_id?.name || '';
+    if (!vendedores.includes(name)) return;
+    const mes = MONTH_KEYS[new Date(d.won_time).getMonth()];
+    if (mes) realizadoPorMes[mes] += parseFloat(d[NB12_KEY]) || 0;
+  });
+
   chartMeta = new Chart(ctx, {
     type: 'bar',
     data: {
-      labels: monthKeys.length > 1 ? monthKeys : ['Realizado', 'Meta'],
-      datasets: monthKeys.length > 1 ? [
-        { label: 'Meta Geral', data: monthKeys.map(k => METAS.geral[k] || 0), backgroundColor: '#ffffff08', borderColor: '#ffffff25', borderWidth: 1.5, borderRadius: 4 },
-      ] : [
-        { label: 'Valor', data: [totalWon, metaGeral], backgroundColor: ['#00e5a030','#ffffff08'], borderColor: ['#00e5a0','#ffffff25'], borderWidth: 1.5, borderRadius: 6 },
+      labels: MONTH_KEYS,
+      datasets: [
+        { label: 'Realizado', data: MONTH_KEYS.map(k => realizadoPorMes[k]), backgroundColor: '#00e5a025', borderColor: '#00e5a0', borderWidth: 1.5, borderRadius: 4 },
+        { label: 'Meta',      data: MONTH_KEYS.map(k => METAS.geral[k] || 0), backgroundColor: 'transparent', borderColor: '#ffffff20', borderWidth: 1.5, borderRadius: 4 },
       ]
     },
     options: chartDefaults()
@@ -496,40 +459,44 @@ function renderChartPie(users) {
   });
 }
 
-// ── CHART TREND ────────────────────────────────────────────
-async function buildTrend() {
-  const now = new Date();
-  const months = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const start = fmt(new Date(d.getFullYear(), d.getMonth(), 1));
-    const end   = fmt(new Date(d.getFullYear(), d.getMonth()+1, 0));
-    const key   = MONTH_KEYS[d.getMonth()];
-    months.push({ start, end, label: d.toLocaleString('pt-BR', { month: 'short' }), key });
-  }
-  const results = await Promise.all(months.map(async m => {
-    try {
-      const deals = await fetchAllDeals({ status: 'won', 'won_time_min': m.start, 'won_time_max': m.end });
-      return { label: m.label, value: deals.reduce((s,d) => s+(parseFloat(d[NB12_KEY])||0),0), meta: METAS.geral[m.key] || 0 };
-    } catch { return { label: m.label, value: 0, meta: METAS.geral[m.key] || 0 }; }
-  }));
-  return results;
-}
-
-function renderChartTrend(trend) {
+// ── CHART TREND — acumulado anual mês a mês ────────────────
+function renderChartTrend(wonDeals, usersMap, vendedores, year) {
   if (chartTrend) chartTrend.destroy();
   const ctx = document.getElementById('chart-trend').getContext('2d');
   const grad = ctx.createLinearGradient(0, 0, 0, 300);
   grad.addColorStop(0, '#00e5a025');
   grad.addColorStop(1, '#00e5a000');
 
+  // Realizado acumulado por mês
+  const realizadoPorMes = Object.fromEntries(MONTH_KEYS.map(k => [k, 0]));
+  wonDeals.forEach(d => {
+    const uid = d.user_id?.id || d.creator_user_id?.id;
+    const name = usersMap[uid] || d.user_id?.name || '';
+    if (!vendedores.includes(name)) return;
+    const mes = MONTH_KEYS[new Date(d.won_time).getMonth()];
+    if (mes) realizadoPorMes[mes] += parseFloat(d[NB12_KEY]) || 0;
+  });
+
+  // Só mostra até o mês atual
+  const mesAtual = new Date().getFullYear() === year ? new Date().getMonth() : 11;
+  const labels = MONTH_KEYS.slice(0, mesAtual + 1);
+
+  let acumReal = 0, acumMeta = 0;
+  const dataReal = [], dataMeta = [];
+  labels.forEach(k => {
+    acumReal += realizadoPorMes[k];
+    acumMeta += METAS.geral[k] || 0;
+    dataReal.push(acumReal);
+    dataMeta.push(acumMeta);
+  });
+
   chartTrend = new Chart(ctx, {
     type: 'line',
     data: {
-      labels: trend.map(t => t.label),
+      labels,
       datasets: [
-        { label: 'Realizado', data: trend.map(t => t.value), borderColor: '#00e5a0', borderWidth: 2, backgroundColor: grad, fill: true, tension: 0.4, pointBackgroundColor: '#00e5a0', pointBorderColor: '#0a0b0f', pointBorderWidth: 2, pointRadius: 5 },
-        { label: 'Meta',      data: trend.map(t => t.meta),  borderColor: '#ffffff30', borderWidth: 1.5, borderDash: [5,4], backgroundColor: 'transparent', fill: false, tension: 0.4, pointRadius: 3, pointBackgroundColor: '#ffffff30' },
+        { label: 'Realizado acumulado', data: dataReal, borderColor: '#00e5a0', borderWidth: 2, backgroundColor: grad, fill: true, tension: 0.4, pointBackgroundColor: '#00e5a0', pointBorderColor: '#0a0b0f', pointBorderWidth: 2, pointRadius: 5 },
+        { label: 'Meta acumulada',      data: dataMeta, borderColor: '#ffffff35', borderWidth: 1.5, borderDash: [5,4], backgroundColor: 'transparent', fill: false, tension: 0.4, pointRadius: 3, pointBackgroundColor: '#ffffff35' },
       ]
     },
     options: {
@@ -560,7 +527,6 @@ function chartDefaults() {
 // ── UTILS ───────────────────────────────────────────────────
 function fmtBRL(v) { return (v||0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }); }
 function fmtBRLShort(v) { if (v >= 1e6) return 'R$'+(v/1e6).toFixed(1)+'M'; if (v >= 1e3) return 'R$'+(v/1e3).toFixed(0)+'k'; return 'R$'+v; }
-function periodLabel(p) { return { this_month:'Este mês', last_month:'Mês passado', this_quarter:'Este trimestre', last_quarter:'Trimestre passado', this_year:'Este ano' }[p] || p; }
 </script>
 </body>
 </html>
