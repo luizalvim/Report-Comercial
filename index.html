@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Relatório de Vendas — Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <!-- Arquivo de metas — edite metas.js para atualizar os valores -->
+  <script src="metas.js"></script>
+  <style>
+    :root {
+      --bg: #0a0b0f;
+      --surface: #111318;
+      --surface2: #181b22;
+      --border: #23272f;
+      --accent: #00e5a0;
+      --accent2: #7c6cf0;
+      --accent3: #ff6b6b;
+      --accent4: #ffd166;
+      --text: #e8eaf0;
+      --muted: #5a6070;
+      --success: #00e5a0;
+      --danger: #ff6b6b;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Syne', sans-serif; min-height: 100vh; overflow-x: hidden; }
+
+    /* ── HEADER ── */
+    header {
+      padding: 1.25rem 2.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--surface);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .header-left .tag { font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--accent); letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 0.2rem; }
+    .header-left h2 { font-size: 1.25rem; font-weight: 800; }
+    .header-right { display: flex; align-items: center; gap: 0.75rem; }
+    #period-select {
+      background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.5rem 0.9rem; color: var(--text); font-family: 'Space Mono', monospace;
+      font-size: 0.75rem; cursor: pointer; outline: none;
+    }
+    .btn-refresh {
+      background: none; border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.5rem 1rem; color: var(--muted); font-family: 'Space Mono', monospace;
+      font-size: 0.75rem; cursor: pointer; transition: color 0.2s, border-color 0.2s;
+    }
+    .btn-refresh:hover { color: var(--accent); border-color: var(--accent); }
+
+    /* ── MAIN ── */
+    main { padding: 2rem 2.5rem; max-width: 1300px; margin: 0 auto; }
+
+    .section-divider {
+      font-family: 'Space Mono', monospace; font-size: 0.62rem; letter-spacing: 0.2em;
+      text-transform: uppercase; color: var(--muted); padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border); margin-bottom: 1.25rem;
+    }
+
+    /* ── KPI ── */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 1.25rem 1.5rem; position: relative; overflow: hidden; transition: border-color 0.2s;
+    }
+    .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--card-color, var(--accent)); opacity: 0.8; }
+    .kpi-card:hover { border-color: var(--card-color, var(--accent)); }
+    .kpi-label { font-family: 'Space Mono', monospace; font-size: 0.65rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.6rem; }
+    .kpi-value { font-size: 1.9rem; font-weight: 800; line-height: 1; margin-bottom: 0.35rem; }
+    .kpi-sub { font-size: 0.75rem; color: var(--muted); font-family: 'Space Mono', monospace; }
+    .kpi-sub .pos { color: var(--success); }
+    .kpi-sub .neg { color: var(--danger); }
+
+    /* ── CHARTS ── */
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-bottom: 2rem; }
+    @media (max-width: 800px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; }
+    .chart-card.wide { grid-column: 1 / -1; }
+    .chart-title { font-size: 0.7rem; font-family: 'Space Mono', monospace; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 1.25rem; }
+    .chart-wrap { position: relative; height: 240px; }
+    .chart-wrap.tall { height: 300px; }
+
+    /* ── TABLE ── */
+    .table-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; overflow-x: auto; }
+    .table-title { font-size: 0.7rem; font-family: 'Space Mono', monospace; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 1.25rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    thead th { font-family: 'Space Mono', monospace; font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 0 0.75rem 0.75rem; border-bottom: 1px solid var(--border); }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background 0.15s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--surface2); }
+    tbody td { padding: 0.85rem 0.75rem; vertical-align: middle; }
+    .avatar { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 700; margin-right: 0.6rem; vertical-align: middle; }
+    .progress-bar { height: 5px; background: var(--border); border-radius: 99px; overflow: hidden; width: 100px; display: inline-block; vertical-align: middle; }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width 1s ease; }
+    .badge { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 99px; font-family: 'Space Mono', monospace; font-size: 0.65rem; font-weight: 700; }
+    .badge.on-track { background: #00e5a020; color: var(--success); border: 1px solid #00e5a040; }
+    .badge.behind   { background: #ff6b6b18; color: var(--danger);  border: 1px solid #ff6b6b35; }
+    .badge.exceeded { background: #7c6cf018; color: var(--accent2); border: 1px solid #7c6cf040; }
+
+    /* ── LOADING ── */
+    #loading-overlay { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+    .spinner { width: 40px; height: 40px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; margin-bottom: 1rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { font-family: 'Space Mono', monospace; font-size: 0.75rem; color: var(--muted); letter-spacing: 0.1em; }
+
+    /* ── MISC ── */
+    .last-update { font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--muted); text-align: right; margin-top: 1rem; }
+    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 0.4rem; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    #dashboard { display: none; }
+
+    /* ── LOGIN ── */
+    #login-screen {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem;
+      background: radial-gradient(ellipse at 30% 50%, #0d1f18 0%, var(--bg) 60%);
+    }
+    .login-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 2.5rem; width: 100%; max-width: 420px; box-shadow: 0 0 60px #00e5a012;
+    }
+    .login-logo { font-size: 0.7rem; font-family: 'Space Mono', monospace; color: var(--accent); letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 1.5rem; opacity: 0.8; }
+    .login-card h1 { font-size: 1.8rem; font-weight: 800; line-height: 1.15; margin-bottom: 0.5rem; }
+    .login-card p { color: var(--muted); font-size: 0.875rem; margin-bottom: 2rem; line-height: 1.6; }
+    .field { margin-bottom: 1rem; }
+    .field label { display: block; font-size: 0.7rem; font-family: 'Space Mono', monospace; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 0.4rem; }
+    .field input, .field select {
+      width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.75rem 1rem; color: var(--text); font-family: 'Space Mono', monospace;
+      font-size: 0.85rem; outline: none; transition: border-color 0.2s;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+    .field input::placeholder { color: var(--muted); }
+    .btn-primary {
+      width: 100%; padding: 0.85rem; background: var(--accent); color: #0a0b0f;
+      border: none; border-radius: 8px; font-family: 'Syne', sans-serif; font-weight: 700;
+      font-size: 0.95rem; cursor: pointer; margin-top: 0.5rem; transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .login-error {
+      background: #ff6b6b18; border: 1px solid var(--danger); border-radius: 8px;
+      padding: 0.75rem 1rem; color: var(--danger); font-size: 0.8rem;
+      font-family: 'Space Mono', monospace; margin-top: 1rem; display: none;
+    }
+    .login-help { display: block; text-align: center; margin-top: 1.25rem; font-size: 0.75rem; color: var(--muted); }
+    .login-help a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<!-- ── LOGIN ── -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="login-logo">▸ Sales Dashboard</div>
+    <h1>Conectar ao<br/>Pipedrive</h1>
+    <p>Insira sua API Key para carregar o dashboard de metas e resultados do time.</p>
+    <div class="field">
+      <label>API Key do Pipedrive</label>
+      <input type="password" id="api-key-input" placeholder="Cole sua API key aqui..." />
+    </div>
+    <div class="field">
+      <label>Período inicial</label>
+      <select id="period-input">
+        <option value="this_month">Este mês</option>
+        <option value="last_month">Mês passado</option>
+        <option value="this_quarter">Este trimestre</option>
+        <option value="last_quarter">Trimestre passado</option>
+        <option value="this_year">Este ano</option>
+      </select>
+    </div>
+    <button class="btn-primary" id="connect-btn" onclick="handleLogin()">Carregar Dashboard →</button>
+    <div class="login-error" id="login-error"></div>
+    <span class="login-help">
+      Onde encontro minha API Key?
+      <a href="https://app.pipedrive.com/settings/api" target="_blank">Pipedrive → Configurações → API</a>
+    </span>
+  </div>
+</div>
+
+<!-- ── LOADING ── -->
+<div id="loading-overlay" style="display:none">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loading-text">Conectando ao Pipedrive...</div>
+</div>
+
+<!-- ── DASHBOARD ── -->
+<div id="dashboard">
+  <header>
+    <div class="header-left">
+      <div class="tag"><span class="dot"></span>Live · Pipedrive</div>
+      <h2 id="header-title">Dashboard de Vendas</h2>
+    </div>
+    <div class="header-right">
+      <select id="period-select" onchange="changePeriod(this.value)">
+        <option value="this_month">Este mês</option>
+        <option value="last_month">Mês passado</option>
+        <option value="this_quarter">Este trimestre</option>
+        <option value="last_quarter">Trimestre passado</option>
+        <option value="this_year">Este ano</option>
+      </select>
+      <button class="btn-refresh" onclick="refreshData()">↺ Atualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="section-divider">Resumo Geral do Time</div>
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">Meta Geral vs. Realizado (R$)</div>
+        <div class="chart-wrap"><canvas id="chart-meta"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Distribuição por Vendedor</div>
+        <div class="chart-wrap"><canvas id="chart-pie"></canvas></div>
+      </div>
+      <div class="chart-card wide">
+        <div class="chart-title">Tendência — Realizado vs. Meta Geral (últimos 6 meses)</div>
+        <div class="chart-wrap tall"><canvas id="chart-trend"></canvas></div>
+      </div>
+    </div>
+
+    <div class="section-divider">Desempenho Individual</div>
+    <div class="table-card">
+      <div class="table-title">Meta vs. Resultado por Vendedor</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Vendedor</th>
+            <th>Negócios</th>
+            <th>Realizado</th>
+            <th>Meta</th>
+            <th>Progresso</th>
+            <th>%</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="team-table-body"></tbody>
+      </table>
+    </div>
+
+    <div class="last-update" id="last-update"></div>
+  </main>
+</div>
+
+<script>
+// ── CONFIG ─────────────────────────────────────────────────
+let API_KEY = '';
+let CURRENT_PERIOD = 'this_month';
+let chartMeta, chartPie, chartTrend;
+
+// Chave do campo personalizado NB12 calculado no Pipedrive
+const NB12_KEY = '4268ae59aee72b47c2269844e422609f8144d4cd';
+
+const MONTH_KEYS   = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const AVATAR_COLORS = [
+  ['#00e5a020','#00e5a0'], ['#7c6cf020','#7c6cf0'],
+  ['#ff6b6b20','#ff6b6b'], ['#ffd16620','#ffd166'],
+  ['#00c6ff20','#00c6ff'], ['#f857a620','#f857a6'],
+];
+
+// ── DATE HELPERS ───────────────────────────────────────────
+function getPeriodDates(period) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const q = Math.floor(m / 3);
+  let start, end;
+  if (period === 'this_month')    { start = new Date(y, m, 1);          end = new Date(y, m+1, 0); }
+  else if (period === 'last_month')    { start = new Date(y, m-1, 1);        end = new Date(y, m, 0); }
+  else if (period === 'this_quarter')  { start = new Date(y, q*3, 1);        end = new Date(y, q*3+3, 0); }
+  else if (period === 'last_quarter')  { start = new Date(y, (q-1)*3, 1);    end = new Date(y, (q-1)*3+3, 0); }
+  else                                 { start = new Date(y, 0, 1);           end = new Date(y, 11, 31); }
+  return { start: fmt(start), end: fmt(end) };
+}
+
+function fmt(d) { return d.toISOString().split('T')[0]; }
+
+// Retorna lista de chaves de mês (ex: ['Jan','Fev','Mar']) para o período
+function getMonthKeys(period) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const q = Math.floor(m / 3);
+  if (period === 'this_month')   return [MONTH_KEYS[m]];
+  if (period === 'last_month')   return [MONTH_KEYS[m === 0 ? 11 : m-1]];
+  if (period === 'this_quarter') return MONTH_KEYS.slice(q*3, q*3+3);
+  if (period === 'last_quarter') return MONTH_KEYS.slice((q-1)*3, (q-1)*3+3);
+  return [...MONTH_KEYS]; // ano completo
+}
+
+// Soma meta de um conjunto de meses para um vendedor ou geral
+function somaMetaGeral(monthKeys) {
+  return monthKeys.reduce((s, k) => s + (METAS.geral[k] || 0), 0);
+}
+function somaMetaVendedor(nome, monthKeys) {
+  const v = METAS.vendedores[nome];
+  if (!v) return null; // vendedor sem meta cadastrada
+  return monthKeys.reduce((s, k) => s + (v[k] || 0), 0);
+}
+
+// ── API ─────────────────────────────────────────────────────
+async function pipedriveGet(path) {
+  const sep = path.includes('?') ? '&' : '?';
+  const r = await fetch(`https://api.pipedrive.com/v1${path}${sep}api_token=${API_KEY}`);
+  if (!r.ok) throw new Error(`Erro ${r.status}`);
+  const j = await r.json();
+  if (!j.success) throw new Error(j.error || 'Erro API');
+  return j;
+}
+
+async function fetchAllDeals(params) {
+  let start = 0, all = [];
+  while (true) {
+    const q = new URLSearchParams({ ...params, start, limit: 500 }).toString();
+    const data = await pipedriveGet(`/deals?${q}`);
+    if (data.data) all = all.concat(data.data);
+    if (!data.additional_data?.pagination?.more_items_in_collection) break;
+    start += 500;
+  }
+  return all;
+}
+
+// ── LOGIN ────────────────────────────────────────────────────
+async function handleLogin() {
+  const key = document.getElementById('api-key-input').value.trim();
+  const period = document.getElementById('period-input').value;
+  if (!key) return showLoginError('Por favor insira sua API Key.');
+
+  API_KEY = key;
+  document.getElementById('connect-btn').disabled = true;
+  document.getElementById('login-error').style.display = 'none';
+  document.getElementById('loading-overlay').style.display = 'flex';
+  document.getElementById('loading-text').textContent = 'Conectando ao Pipedrive...';
+
+  try {
+    await renderDashboard(period);
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('loading-overlay').style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+  } catch(e) {
+    API_KEY = '';
+    document.getElementById('loading-overlay').style.display = 'none';
+    document.getElementById('connect-btn').disabled = false;
+    showLoginError('Falha ao conectar: ' + e.message);
+  }
+}
+
+function showLoginError(msg) {
+  const el = document.getElementById('login-error');
+  el.textContent = msg; el.style.display = 'block';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('api-key-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') handleLogin();
+  });
+});
+
+async function changePeriod(period) {
+  CURRENT_PERIOD = period;
+  document.getElementById('loading-overlay').style.display = 'flex';
+  document.getElementById('loading-text').textContent = 'Atualizando dados...';
+  await renderDashboard(period);
+  document.getElementById('loading-overlay').style.display = 'none';
+}
+
+async function refreshData() {
+  document.getElementById('loading-overlay').style.display = 'flex';
+  document.getElementById('loading-text').textContent = 'Atualizando dados...';
+  await renderDashboard(CURRENT_PERIOD);
+  document.getElementById('loading-overlay').style.display = 'none';
+}
+
+// ── RENDER ───────────────────────────────────────────────────
+async function renderDashboard(period) {
+  const { start, end } = getPeriodDates(period);
+  const monthKeys = getMonthKeys(period);
+  const metaGeral = somaMetaGeral(monthKeys);
+
+  // Busca negócios ganhos
+  const wonDeals = await fetchAllDeals({
+    status: 'won', 'won_time_min': start, 'won_time_max': end, sort: 'won_time DESC'
+  });
+
+  // Mapeia usuários
+  const usersData = await pipedriveGet('/users?limit=100');
+  const usersMap = {};
+  (usersData.data || []).forEach(u => { usersMap[u.id] = u.name; });
+
+  // Agrupa por vendedor
+  const byUser = {};
+  wonDeals.forEach(d => {
+    const uid = d.user_id?.id || d.creator_user_id?.id;
+    const name = usersMap[uid] || d.user_id?.name || 'Desconhecido';
+    if (!byUser[name]) byUser[name] = { count: 0, value: 0 };
+    byUser[name].count++;
+    byUser[name].value += parseFloat(d[NB12_KEY]) || 0;
+  });
+
+  const users = Object.entries(byUser).sort((a, b) => b[1].value - a[1].value);
+  const totalWon = wonDeals.reduce((s, d) => s + (parseFloat(d[NB12_KEY]) || 0), 0);
+  const totalCount = wonDeals.length;
+  const pctGeral = metaGeral > 0 ? (totalWon / metaGeral * 100) : 0;
+
+  // ── KPIs ──
+  document.getElementById('kpi-grid').innerHTML = [
+    { label: 'Total Realizado',  value: fmtBRL(totalWon),   sub: `Meta do time: ${fmtBRL(metaGeral)}`,  color: 'var(--accent)' },
+    { label: 'Atingimento Geral', value: pctGeral.toFixed(1)+'%', sub: pctGeral >= 100 ? '<span class="pos">✓ Meta atingida</span>' : `<span class="neg">△ ${(100-pctGeral).toFixed(1)}% restante</span>`, color: pctGeral >= 100 ? 'var(--accent)' : 'var(--accent3)' },
+    { label: 'Negócios Ganhos',  value: totalCount,          sub: `${users.length} vendedores ativos`,   color: 'var(--accent2)' },
+    { label: 'Ticket Médio',     value: totalCount > 0 ? fmtBRL(totalWon/totalCount) : 'R$ 0', sub: 'por negócio fechado', color: 'var(--accent4)' },
+  ].map(k => `
+    <div class="kpi-card" style="--card-color:${k.color}">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value" style="color:${k.color}">${k.value}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>
+  `).join('');
+
+  // ── TABELA INDIVIDUAL ──
+  document.getElementById('team-table-body').innerHTML = users.map(([name, d], i) => {
+    const [bg, fg] = AVATAR_COLORS[i % AVATAR_COLORS.length];
+    const initials = name.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase();
+    const metaIndiv = somaMetaVendedor(name, monthKeys);
+    const hasMeta = metaIndiv !== null;
+    const pct = hasMeta && metaIndiv > 0 ? d.value / metaIndiv * 100 : null;
+    const bar = pct !== null ? Math.min(pct, 100) : 0;
+    const barColor = pct === null ? 'var(--muted)' : pct >= 100 ? 'var(--success)' : pct >= 70 ? 'var(--accent4)' : 'var(--danger)';
+    const badge = pct === null ? '<span class="badge" style="background:#ffffff10;color:var(--muted);border:1px solid var(--border)">Sem meta</span>'
+                : pct >= 100  ? '<span class="badge exceeded">Superou</span>'
+                : pct >= 70   ? '<span class="badge on-track">No ritmo</span>'
+                :                '<span class="badge behind">Abaixo</span>';
+    return `
+      <tr>
+        <td><span class="avatar" style="background:${bg};color:${fg}">${initials}</span>${name}</td>
+        <td style="font-family:'Space Mono',monospace;font-size:0.8rem">${d.count}</td>
+        <td style="font-family:'Space Mono',monospace;font-size:0.8rem;color:${fg}">${fmtBRL(d.value)}</td>
+        <td style="font-family:'Space Mono',monospace;font-size:0.8rem;color:var(--muted)">${hasMeta ? fmtBRL(metaIndiv) : '—'}</td>
+        <td><div class="progress-bar"><div class="progress-fill" style="width:${bar}%;background:${barColor}"></div></div></td>
+        <td style="font-family:'Space Mono',monospace;font-size:0.8rem;color:${barColor}">${pct !== null ? pct.toFixed(0)+'%' : '—'}</td>
+        <td>${badge}</td>
+      </tr>`;
+  }).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem;font-family:'Space Mono',monospace;font-size:0.8rem">Nenhum negócio ganho no período.</td></tr>`;
+
+  // ── CHARTS ──
+  renderChartMeta(monthKeys, totalWon, metaGeral);
+  renderChartPie(users);
+  const trend = await buildTrend();
+  renderChartTrend(trend);
+
+  document.getElementById('last-update').textContent = `Última atualização: ${new Date().toLocaleString('pt-BR')}`;
+  document.getElementById('header-title').textContent = `Dashboard de Vendas · ${periodLabel(period)}`;
+  document.getElementById('period-select').value = period;
+  CURRENT_PERIOD = period;
+}
+
+// ── CHART META (barras por mês do período) ─────────────────
+function renderChartMeta(monthKeys, totalWon, metaGeral) {
+  if (chartMeta) chartMeta.destroy();
+  const ctx = document.getElementById('chart-meta').getContext('2d');
+
+  // Se período for 1 mês, mostra apenas barra única comparando meta vs realizado
+  // Se for múltiplos meses, mostra por mês
+  chartMeta = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: monthKeys.length > 1 ? monthKeys : ['Realizado', 'Meta'],
+      datasets: monthKeys.length > 1 ? [
+        { label: 'Meta Geral', data: monthKeys.map(k => METAS.geral[k] || 0), backgroundColor: '#ffffff08', borderColor: '#ffffff25', borderWidth: 1.5, borderRadius: 4 },
+      ] : [
+        { label: 'Valor', data: [totalWon, metaGeral], backgroundColor: ['#00e5a030','#ffffff08'], borderColor: ['#00e5a0','#ffffff25'], borderWidth: 1.5, borderRadius: 6 },
+      ]
+    },
+    options: chartDefaults()
+  });
+}
+
+// ── CHART PIE ──────────────────────────────────────────────
+function renderChartPie(users) {
+  if (chartPie) chartPie.destroy();
+  const ctx = document.getElementById('chart-pie').getContext('2d');
+  const colors = AVATAR_COLORS.map(c => c[1]);
+  if (!users.length) {
+    chartPie = new Chart(ctx, { type: 'doughnut', data: { labels: ['Sem dados'], datasets: [{ data: [1], backgroundColor: ['#23272f'] }] }, options: { plugins: { legend: { labels: { color: '#5a6070', font: { family: 'Space Mono', size: 11 } } } }, cutout: '65%' } });
+    return;
+  }
+  chartPie = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: users.map(([n]) => n.split(' ')[0]),
+      datasets: [{ data: users.map(([,d]) => d.value), backgroundColor: users.map((_,i) => colors[i%colors.length]+'30'), borderColor: users.map((_,i) => colors[i%colors.length]), borderWidth: 1.5, hoverOffset: 8 }]
+    },
+    options: { cutout: '60%', plugins: { legend: { position: 'bottom', labels: { color: '#5a6070', font: { family: 'Space Mono', size: 10 }, boxWidth: 10, padding: 12 } }, tooltip: tooltipDefaults() } }
+  });
+}
+
+// ── CHART TREND ────────────────────────────────────────────
+async function buildTrend() {
+  const now = new Date();
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const start = fmt(new Date(d.getFullYear(), d.getMonth(), 1));
+    const end   = fmt(new Date(d.getFullYear(), d.getMonth()+1, 0));
+    const key   = MONTH_KEYS[d.getMonth()];
+    months.push({ start, end, label: d.toLocaleString('pt-BR', { month: 'short' }), key });
+  }
+  const results = await Promise.all(months.map(async m => {
+    try {
+      const deals = await fetchAllDeals({ status: 'won', 'won_time_min': m.start, 'won_time_max': m.end });
+      return { label: m.label, value: deals.reduce((s,d) => s+(parseFloat(d[NB12_KEY])||0),0), meta: METAS.geral[m.key] || 0 };
+    } catch { return { label: m.label, value: 0, meta: METAS.geral[m.key] || 0 }; }
+  }));
+  return results;
+}
+
+function renderChartTrend(trend) {
+  if (chartTrend) chartTrend.destroy();
+  const ctx = document.getElementById('chart-trend').getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 300);
+  grad.addColorStop(0, '#00e5a025');
+  grad.addColorStop(1, '#00e5a000');
+
+  chartTrend = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: trend.map(t => t.label),
+      datasets: [
+        { label: 'Realizado', data: trend.map(t => t.value), borderColor: '#00e5a0', borderWidth: 2, backgroundColor: grad, fill: true, tension: 0.4, pointBackgroundColor: '#00e5a0', pointBorderColor: '#0a0b0f', pointBorderWidth: 2, pointRadius: 5 },
+        { label: 'Meta',      data: trend.map(t => t.meta),  borderColor: '#ffffff30', borderWidth: 1.5, borderDash: [5,4], backgroundColor: 'transparent', fill: false, tension: 0.4, pointRadius: 3, pointBackgroundColor: '#ffffff30' },
+      ]
+    },
+    options: {
+      ...chartDefaults(),
+      scales: {
+        x: { grid: { color: '#23272f' }, ticks: { color: '#5a6070', font: { family: 'Space Mono', size: 10 } } },
+        y: { grid: { color: '#23272f' }, ticks: { color: '#5a6070', font: { family: 'Space Mono', size: 10 }, callback: v => fmtBRLShort(v) } }
+      }
+    }
+  });
+}
+
+// ── CHART DEFAULTS ─────────────────────────────────────────
+function tooltipDefaults() {
+  return { backgroundColor: '#181b22', borderColor: '#23272f', borderWidth: 1, titleColor: '#e8eaf0', bodyColor: '#5a6070', titleFont: { family: 'Syne' }, bodyFont: { family: 'Space Mono', size: 11 }, callbacks: { label: ctx => ` ${fmtBRL(ctx.raw)}` } };
+}
+function chartDefaults() {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: '#5a6070', font: { family: 'Space Mono', size: 10 }, boxWidth: 10 } }, tooltip: tooltipDefaults() },
+    scales: {
+      x: { grid: { color: '#23272f' }, ticks: { color: '#5a6070', font: { family: 'Space Mono', size: 10 } } },
+      y: { grid: { color: '#23272f' }, ticks: { color: '#5a6070', font: { family: 'Space Mono', size: 10 }, callback: v => fmtBRLShort(v) } }
+    }
+  };
+}
+
+// ── UTILS ───────────────────────────────────────────────────
+function fmtBRL(v) { return (v||0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }); }
+function fmtBRLShort(v) { if (v >= 1e6) return 'R$'+(v/1e6).toFixed(1)+'M'; if (v >= 1e3) return 'R$'+(v/1e3).toFixed(0)+'k'; return 'R$'+v; }
+function periodLabel(p) { return { this_month:'Este mês', last_month:'Mês passado', this_quarter:'Este trimestre', last_quarter:'Trimestre passado', this_year:'Este ano' }[p] || p; }
+</script>
+</body>
+</html>
