@@ -24,7 +24,7 @@ const METAS = {
   // Meta individual por vendedor, por mês
   // O nome deve coincidir exatamente com o cadastro no Pipedrive
   vendedores: {
-    "Clecimar": {
+    "Cleicimar Soares": {
       Jan:  70000,
       Fev:  80000,
       Mar:  80000,
@@ -38,7 +38,7 @@ const METAS = {
       Nov:  80000,
       Dez:  70000,
     },
-    "Pedro": {
+    "Pedro Ribeiro": {
       Jan:  70000,
       Fev:  60000,
       Mar:  55000,
